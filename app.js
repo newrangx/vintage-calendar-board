@@ -97,9 +97,16 @@
     { key: 'price', label: '가격대', opts: [
       { v: '전체' }, { v: 'under10', t: '1만원 이하' }, { v: '10to15', t: '1만~1.5만원' }, { v: 'over15', t: '1.5만원 초과' },
       { v: 'foreign', t: '엔화·달러 표기' }, { v: 'unknown', t: '가격 미확인·비매품' }
+    ]},
+    { key: 'seller', label: '판매처', opts: [
+      { v: '전체' }, { v: 'Amazon US' }, { v: 'Amazon JP' }, { v: 'Rakuten' }, { v: 'Etsy' },
+      { v: '공식몰' }, { v: '국내몰' }, { v: '해외숍' }, { v: '아카이브' }
+    ]},
+    { key: 'best', label: '인기', opts: [
+      { v: '전체' }, { v: 'best', t: '🔥 인기 판매(베스트셀러)' }
     ]}
   ];
-  var f = { country: '전체', era: '전체', form: '전체', price: '전체', q: '', sort: 'rank', pickOnly: false, likeOnly: false, hideSkip: false };
+  var f = { country: '전체', era: '전체', form: '전체', price: '전체', seller: '전체', best: '전체', q: '', sort: 'rank', pickOnly: false, likeOnly: false, hideSkip: false };
 
   function baseCount(key, val) {
     var n = 0;
@@ -108,13 +115,16 @@
       else if (key === 'era' && it.era === val) n++;
       else if (key === 'form' && it.forms.indexOf(val) >= 0) n++;
       else if (key === 'price' && it.band === val) n++;
+      else if (key === 'seller' && it.seller === val) n++;
+      else if (key === 'best' && val === 'best' && it.bestseller) n++;
     });
     return n;
   }
 
   function haystack(it) {
     return [it.name, it.maker, it.country, it.era, it.form, it.form_detail, it.size, it.paper, it.price_text,
-      it.review, it.points, it.typo, it.color, it.grid, it.idea, (it.tags || []).join(' '), it.era_note || ''].join(' ').toLowerCase();
+      it.review, it.points, it.typo, it.color, it.grid, it.idea, (it.tags || []).join(' '), it.era_note || '',
+      it.seller || '', it.seller_detail || '', it.rank_text || '', it.bought || ''].join(' ').toLowerCase();
   }
   DATA.forEach(function (it) { it._hay = haystack(it); });
 
@@ -123,6 +133,8 @@
     if (f.era !== '전체' && it.era !== f.era) return false;
     if (f.form !== '전체' && it.forms.indexOf(f.form) < 0) return false;
     if (f.price !== '전체' && it.band !== f.price) return false;
+    if (f.seller !== '전체' && it.seller !== f.seller) return false;
+    if (f.best === 'best' && !it.bestseller) return false;
     if (f.pickOnly && !isOn(state.picks, it.id)) return false;
     if (f.likeOnly && !isOn(state.likes, it.id)) return false;
     if (f.hideSkip && isOn(state.skips, it.id)) return false;
@@ -135,6 +147,7 @@
 
   var ERA_ORDER = { '19세기~1900s': 0, '1920~50s': 1, '1960~70s': 2, '1980~90s': 3, '현대 레트로': 4 };
   function reviewNum(it) {
+    if (typeof it.reviews === 'number') return it.reviews;
     var m = String(it.review || '').match(/(?:리뷰|좋아요|약)\s*([\d,.]+)\s*(만)?/);
     if (!m) return -1;
     var n = parseFloat(m[1].replace(/,/g, ''));
@@ -170,6 +183,7 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  function rateStr(v) { if (v == null) return ''; var s = String(v); return s.indexOf('.') < 0 ? s + '.0' : s; }
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
 
@@ -199,6 +213,7 @@
   /* ── 카드 ─────────────────────────────────────────── */
   function stateBadges(it) {
     var b = '';
+    if (it.bestseller) b += '<span class="badge best">🏆 베스트셀러</span>';
     if (isOn(state.likes, it.id)) b += '<span class="badge like">♥ 좋아요</span>';
     if (isOn(state.picks, it.id)) b += '<span class="badge pick">★ 개편 후보</span>';
     if (state.compare.indexOf(it.id) >= 0) b += '<span class="badge cmp">⇄ 비교</span>';
@@ -216,7 +231,18 @@
     var sk = state.skipReasons[it.id];
     var cls = 'card' + (pick ? ' is-pick' : '') + (cmp ? ' in-compare' : '') + (skip ? ' is-skip' : '');
     var price = esc(it.price_text);
-    var review = it.review && it.review !== '미확인' && it.review !== '—' ? ' <small>· ' + esc(it.review) + '</small>' : '';
+    var hasStructured = it.rating != null || it.reviews != null || !!it.bought || !!it.rank_text;
+    var review = !hasStructured && it.review && it.review !== '미확인' && it.review !== '—' ? ' <small>· ' + esc(it.review) + '</small>' : '';
+    var rateLine = '';
+    if (hasStructured) {
+      var rp = [];
+      if (it.rating != null) rp.push('<span class="star">★ ' + rateStr(it.rating) + '</span>');
+      if (it.reviews != null) rp.push('리뷰 ' + Number(it.reviews).toLocaleString('ko-KR'));
+      if (it.bought) rp.push(esc(it.bought));
+      if (rp.length) rateLine += '<p class="c-rate">' + rp.join(' <span class="sep">·</span> ') + '</p>';
+      if (it.rank_text && it.rank_text.indexOf('미확인') < 0) rateLine += '<p class="c-rank">🏆 ' + esc(it.rank_text) + '</p>';
+    }
+    var sellerTag = it.seller && it.seller !== '아카이브' ? '<span class="tag seller">' + esc(it.seller) + '</span>' : '';
     return '<article class="' + cls + '" data-id="' + it.id + '">' +
       '<div class="thumb"><button class="thumb-btn" type="button" data-act="detail" data-id="' + it.id + '" aria-label="' + esc(it.name) + ' 상세 보기">' +
         '<img src="' + esc(it.img) + '" alt="' + esc(it.name) + '" loading="lazy" decoding="async">' +
@@ -225,8 +251,8 @@
         '<h3 class="c-title">' + esc(it.name) + '</h3>' +
         '<p class="c-maker">' + esc(it.maker) + ' · ' + esc(it.groupLabel) + '</p>' +
         '<div class="c-tags"><span class="tag era">' + esc(it.era) + '</span><span class="tag form">' + esc(it.form) + '</span>' +
-          (it.archive ? '<span class="tag">아카이브</span>' : '') + '</div>' +
-        '<p class="c-price">' + price + review + '</p>' +
+          (it.archive ? '<span class="tag">아카이브</span>' : '') + sellerTag + '</div>' +
+        '<p class="c-price">' + price + review + '</p>' + rateLine +
         '<div class="c-actions">' +
           '<button class="act' + (like ? ' on-like' : '') + '" type="button" data-act="like" data-id="' + it.id + '" title="좋아요" aria-pressed="' + like + '">♥ 좋아요</button>' +
           '<button class="act' + (pick ? ' on-pick' : '') + '" type="button" data-act="pick" data-id="' + it.id + '" title="개편 후보 (2027 달력 적용)" aria-pressed="' + pick + '">★ 후보</button>' +
@@ -298,6 +324,9 @@
       ['형태·크기', function (x) { return esc(x.form) + ' · ' + esc(x.form_detail) + '<br><span style="color:var(--muted)">' + esc(x.size) + '</span>'; }],
       ['가격', function (x) { return '<b>' + esc(x.price_text) + '</b>'; }],
       ['리뷰', function (x) { return esc(x.review); }],
+      ['판매처', function (x) { return esc(x.seller || '미확인') + (x.seller_detail ? '<br><span style="color:var(--muted)">' + esc(x.seller_detail) + '</span>' : ''); }],
+      ['평점·리뷰 수', function (x) { return x.rating != null ? '★ ' + rateStr(x.rating) + ' · ' + Number(x.reviews || 0).toLocaleString('ko-KR') + '개' : (x.reviews != null ? Number(x.reviews).toLocaleString('ko-KR') + '개' : '미확인'); }],
+      ['순위·구매', function (x) { return esc([x.rank_text, x.bought].filter(Boolean).join(' · ') || '미확인'); }],
       ['용지·질감', function (x) { return esc(x.paper); }],
       ['타이포', function (x) { return esc(x.typo); }],
       ['색감', function (x) { return esc(x.color); }],
@@ -343,6 +372,10 @@
         '<dl class="d-meta">' +
           '<div><dt>가격</dt><dd>' + esc(it.price_text) + '</dd></div>' +
           '<div><dt>리뷰</dt><dd>' + esc(it.review) + '</dd></div>' +
+          (it.rating != null || it.reviews != null || it.bought || it.rank_text ?
+            '<div><dt>평점·리뷰 수</dt><dd>' + (it.rating != null ? '★ ' + rateStr(it.rating) : '미확인') + ' · ' + (it.reviews != null ? Number(it.reviews).toLocaleString('ko-KR') + '개' : '미확인') + '</dd></div>' +
+            '<div><dt>구매·순위</dt><dd>' + esc([it.bought, it.rank_text].filter(Boolean).join(' · ') || '미확인') + '</dd></div>' : '') +
+          (it.seller ? '<div class="wide"><dt>판매처</dt><dd>' + esc(it.seller) + (it.seller_detail ? ' — ' + esc(it.seller_detail) : '') + '</dd></div>' : '') +
           '<div><dt>크기</dt><dd>' + esc(it.size) + '</dd></div>' +
           '<div><dt>용지·질감</dt><dd>' + esc(it.paper) + '</dd></div>' +
           '<div class="wide"><dt>형태</dt><dd>' + esc(it.form) + ' — ' + esc(it.form_detail) + '</dd></div>' +
@@ -522,7 +555,7 @@
   }
 
   function resetFilters() {
-    f.country = '전체'; f.era = '전체'; f.form = '전체'; f.price = '전체'; f.q = ''; f.sort = 'rank';
+    f.country = '전체'; f.era = '전체'; f.form = '전체'; f.price = '전체'; f.seller = '전체'; f.best = '전체'; f.q = ''; f.sort = 'rank';
     f.pickOnly = false; f.likeOnly = false; f.hideSkip = false;
     $('#q').value = ''; $('#sort').value = 'rank';
     syncToggles(); render();
@@ -574,8 +607,9 @@
     var by = { '국내': 0, '일본': 0, '해외': 0, '아카이브': 0 };
     DATA.forEach(function (it) { by[it.groupLabel] = (by[it.groupLabel] || 0) + 1; });
     var imgs = DATA.filter(function (it) { return !!it.img; }).length;
+    var bs = DATA.filter(function (it) { return it.bestseller; }).length;
     $('#headStats').textContent = '국내 ' + by['국내'] + ' · 일본 ' + by['일본'] + ' · 해외 ' + by['해외'] + ' · 아카이브 ' + by['아카이브'] +
-      ' = ' + DATA.length + '건 · 실제 이미지 ' + imgs + '건 확보 · 2026-12-28 확인 기준';
+      ' = ' + DATA.length + '건 · 🏆 베스트셀러 ' + bs + '건 · 실제 이미지 ' + imgs + '건 확보 · 2026-12-29 확인 기준';
     renderFilters();
     syncToggles();
     render();

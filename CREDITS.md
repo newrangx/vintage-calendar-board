@@ -56,6 +56,36 @@
 | kr11 | 2027 15개월 레트로 벽걸이달력 | 하이모리 상품 상세 이미지 | © 각 제작처·판매처 (상품 페이지 이미지) | https://www.hi-mori.com/goods/goods_view.php?goodsNo=1000000128 |
 | kr12 | 2027년 아르누보 레트로 벽걸이 달력 A2 | 알라딘 표지(동일 ISBN 8800319847455) | © 각 제작처·판매처 (상품 페이지 이미지) | https://bookch.co.kr/book/view/978623 |
 
+
+## 2026-12-29 추가 — 해외 베스트셀러 24건 이미지 출처
+
+| id | 사례 | 이미지 출처 | 라이선스·비고 | 원본 페이지 |
+|---|---|---|---|---|
+| us01 | 2027 Vintage Travel Wall Calendar | Cavallini 공식 2027 월 캘린더 라인업(Cavallini.com) | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://www.amazon.com/dp/1639476733 |
+| us02 | 2027 Flora and Fauna Wall Calendar | Cavallini 공식 2027 월 캘린더 라인업(Cavallini.com) | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://www.amazon.com/dp/1639476687 |
+| us03 | 2027 Japanese Woodblock Wall Calendar | Cavallini 공식 2027 월 캘린더 라인업(Cavallini.com) | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://www.amazon.com/dp/163947675X |
+| us04 | 2027 Garden Flowers Wall Calendar | Cavallini 공식 2027 월 캘린더 라인업(Cavallini.com) | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://www.amazon.com/dp/163947661X |
+| us05 | 2027 Italia Wall Calendar | Cavallini 공식 2027 월 캘린더 라인업(Cavallini.com) | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://www.amazon.com/dp/1639476636 |
+| us06 | 2027 New York Wall Calendar | Cavallini 공식 2027 월 캘린더 라인업(Cavallini.com) | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://www.amazon.com/dp/1639476695 |
+| us07 | Art Nouveau 2027 Wall Calendar (30×30) | Grupo Erik 공식 상품 페이지(grupoerik.com) | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://www.amazon.com/dp/B0HHN6SDBX |
+| us08 | The Collectible Teapot Wall Calendar 2027 | Hachette Book Group(Workman 유통) 공식 표지 | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://www.amazon.com/dp/1523535911 |
+| jp13 | Cynthia Hart's Victoriana Wall Calendar 2027 | Hachette Book Group(Workman 유통) 공식 표지 | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://www.amazon.co.jp/dp/1523533250 |
+| jp14 | William Morris Gallery Mini Wall Calendar 2027 | Flame Tree Publishing 공식 상품 이미지 | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://www.amazon.co.jp/dp/180694149X |
+| jp15 | 2027 Car Collection NK8725 (A2 빈티지 클래식카) | 新日本カレンダー 공식 상품 이미지(nkcalendar.co.jp) | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://www.amazon.co.jp/dp/B0HMG6RRR2 |
+| jp16 | 2027 THE・文字 NK8163 (A2 3색 활자 월력) | 新日本カレンダー 공식 상품 이미지(nkcalendar.co.jp) | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://www.amazon.co.jp/dp/B0HMG45JP5 |
+| jp17 | Cat Page-A-Day Gallery Calendar 2027 | Hachette Book Group(Workman 유통) 공식 표지 | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://www.hachettebookgroup.com/titles/workman-calendars/cat-page-a-day%C2%AE-gallery-calendar-2027/9781523534333/ |
+| jp18 | Audubon Birds Page-A-Day Calendar 2027 | Hachette Book Group(Workman 유통) 공식 표지 | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://www.amazon.co.jp/dp/1523533358 |
+| jp19 | 2027 神宮館日めくり (大) 令和9年 | 神宮館 온라인숍 제품 이미지 | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://item.rakuten.co.jp/enishido/20200012/ |
+| jp20 | 葛西薫 2027年カレンダー (ANDO GALLERY) | free design 楽天市場店 상품 이미지 | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://item.rakuten.co.jp/shinwashop/kasai-calendar17/ |
+| jp21 | 2027 にっぽんのいろ日めくり (NK-8827 전통색 365일) | 新日本カレンダー 공식 상품 이미지(nkcalendar.co.jp) | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://www.nkcalendar.co.jp/products/calendar/daily-calendar/nk-8827.html |
+| jp22 | ほぼ日 weeksdaysの日めくりカレンダー 2027 | ほぼ日公式楽天市場店 상품 이미지 | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://item.rakuten.co.jp/hobonichi/4580812788410/ |
+| jp23 | めでたや 日めくりカレンダー 2027 2号(미니) | 和紙の店 めでたや 楽天市場店 상품 이미지 | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://item.rakuten.co.jp/medetaya/700000103_calendar/ |
+| et01 | 2027 Wall Calendar / Year Planner — Art Nouveau Butterfly (Theo Nieuwenhuis, 1911) | Etsy EtoilePolaris 상품 이미지 | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://www.etsy.com/listing/1272069524/2026-wall-calendar-year-planner-art |
+| et02 | William Morris Perpetual Calendar — Arts & Crafts Wallpaper Designs 4051101-NY | Etsy EtoilePolaris 상품 이미지 | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://www.etsy.com/listing/1745567152/william-morris-perpetual-calendar-arts |
+| et03 | Art Nouveau Perpetual Calendar — Vienna Secession (Heinrich Lefler, 1900) 4040401-NY | Etsy EtoilePolaris 상품 이미지 | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://www.etsy.com/listing/1654190905/art-nouveau-perpetual-calendar-for |
+| et04 | 2027 Risograph Wall Calendar A3 — Jeju Island Life (제주 리소그래프) | Etsy PaperRoomJEJU 상품 이미지 | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://www.etsy.com/listing/1822502041/2026-risograph-wall-calendar-a3 |
+| et05 | 2027 Japanese Wabi Sabi Black Cat Desk Calendar (수묵 흑고양이) | Etsy ZenAndZany 상품 이미지 | © 각 제작처·판매처 (상품 이미지 · 비상업 벤치마킹) | https://www.etsy.com/listing/4413532930/2026-japanese-wabi-sabi-black-cat |
+
 ## Wikimedia Commons 아카이브 원문
 
 - **ar01** — File:1881 Jacob's Oil advertising calendar with depiction of Winter.jpg · paolo from tv, preganziol · Public domain · https://commons.wikimedia.org/wiki/File:1881_Jacob%27s_Oil_advertising_calendar_with_depiction_of_Winter.jpg

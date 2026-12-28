@@ -104,6 +104,8 @@ main{max-width:1720px; margin:0 auto; padding:14px 24px 120px}
 .badge.pick{background:var(--accent); color:#fff; border-color:transparent}
 .badge.skip{background:#4a443c; color:#fff; border-color:transparent}
 .badge.cmp{background:var(--accent-2); color:#fff; border-color:transparent}
+.badge.best{background:#2f2a22; color:#ffe9a8; border-color:transparent; letter-spacing:.01em}
+[data-theme="dark"] .badge.best{background:#ffe08a; color:#2a2010}
 .card-body{padding:10px 12px 12px}
 .c-title{margin:0; font-size:14.5px; line-height:1.35; font-weight:700; letter-spacing:-.01em}
 .c-maker{margin:3px 0 0; font-size:12.5px; color:var(--muted)}
@@ -111,8 +113,15 @@ main{max-width:1720px; margin:0 auto; padding:14px 24px 120px}
 .tag{font-size:11px; padding:2px 7px; border-radius:6px; background:var(--surface-2); color:var(--muted); border:1px solid var(--line); font-weight:600}
 .tag.era{color:var(--accent-2); border-color:var(--accent-2-soft); background:var(--accent-2-soft)}
 .tag.form{color:var(--accent); border-color:var(--accent-soft); background:var(--accent-soft)}
+.tag.seller{color:var(--ok); border-color:var(--ok-soft); background:var(--ok-soft)}
 .c-price{margin:7px 0 0; font-size:13px; font-weight:700}
 .c-price small{font-weight:500; color:var(--muted); font-size:12px}
+.c-rate{margin:4px 0 0; font-size:12px; color:var(--muted); line-height:1.45}
+.c-rate .star{color:#b07a12; font-weight:700}
+[data-theme="dark"] .c-rate .star{color:#e5b95a}
+.c-rate .sep{opacity:.55}
+.c-rank{margin:3px 0 0; font-size:11.5px; color:var(--ok); font-weight:600; line-height:1.4}
+[data-theme="dark"] .c-rank{color:var(--ok)}
 .c-note{margin:7px 0 0; font-size:12px; color:var(--muted); background:var(--warn-soft); border-left:2px solid var(--warn); padding:5px 8px; border-radius:4px; white-space:pre-wrap}
 .c-note.skipnote{background:var(--surface-2); border-left-color:var(--line-2)}
 .c-actions{display:flex; gap:5px; margin-top:9px; flex-wrap:wrap}
@@ -250,6 +259,8 @@ footer code{font-size:11.5px; background:var(--surface-2); padding:1px 5px; bord
   .c-maker{font-size:11.5px}
   .c-price{font-size:12px}
   .c-price small{font-size:11px}
+  .c-rate{font-size:11px}
+  .c-rank{font-size:10.5px}
   .act{padding:6px 7px; font-size:11.5px; border-radius:7px}
   .toggles{width:100%; margin-left:0}
   .tgl{padding:6px 10px; font-size:12px}
