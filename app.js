@@ -1,10 +1,43 @@
-/* 빈티지 캘린더 무드보드 — app.js (vanilla JS) */
+/* 빈티지 캘린더 무드보드 — app.js (vanilla JS, 2026-12-29 전면 개편)
+   3분류(✓ 확인 완료 · ♥ 좋아요 · ✕ 건너뛰기) + 탭 연동 · 사유 칩(누적 선택순) + Undo
+   · 상세: 이미지 + 핵심 메타 + 쇼핑몰 바로가기 + 3분류 + 추가 이미지 + 아이디어(일반 텍스트)
+   기존 localStorage('vcb_state_v1')·DSync('vintage_calendar_board') likes/skips/skipReasons 호환 */
 (function () {
   'use strict';
 
   var DATA = (window.VCB_DATA && window.VCB_DATA.items) || [];
   var BY_ID = {};
   DATA.forEach(function (it) { BY_ID[it.id] = it; });
+
+  /* ── 유틸 ─────────────────────────────────────────── */
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function clone(o) { return o == null ? null : JSON.parse(JSON.stringify(o)); }
+  function rateStr(v) { if (v == null) return ''; var s = String(v); return s.indexOf('.') < 0 ? s + '.0' : s; }
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+
+  /* ── 사유 칩 정의 ─────────────────────────────────── */
+  var REASONS = [
+    { code: 'notaste', label: '취향 아님' },
+    { code: 'artwork', label: '그림·사진이 주인공' },
+    { code: 'object', label: '기구물·입체 제품' },
+    { code: 'plain', label: '타이포·레이아웃 평범' },
+    { code: 'era', label: '시대·분위기 안 맞음' },
+    { code: 'color', label: '색감 안 맞음' },
+    { code: 'dup', label: '이미 있음(중복)' },
+    { code: 'price', label: '가격대 벗어남' },
+    { code: 'hard', label: '제작 난이도 높음' },
+    { code: 'low', label: '판매성 낮음' },
+    { code: 'nodeal', label: '판매 불가(품절·단종)' },
+    { code: 'nodata', label: '자료 부족' }
+  ];
+  var REASON_BY = {};
+  REASONS.forEach(function (r) { REASON_BY[r.code] = r; });
+  function reasonLabel(code) { return REASON_BY[code] ? REASON_BY[code].label : code; }
 
   /* ── 상태 저장 + DSync ───────────────────────────────── */
   var LS_KEY = 'vcb_state_v1';
@@ -17,7 +50,7 @@
     return map;
   }
   function flagOn(map, id) { var e = map && map[String(id)]; return !!(e && e.v); }
-  function mergeFlags(a, b) {
+  function mergeFlagsFallback(a, b) {
     var out = {}, k;
     a = a || {}; b = b || {};
     for (k in a) if (Object.prototype.hasOwnProperty.call(a, k)) out[k] = a[k];
@@ -33,26 +66,49 @@
   }
   function setFlag(map, id, on, t) { return D && D.setFlag ? D.setFlag(map, id, on, t) : plainFlag(map, id, on, t); }
   function isOn(map, id) { return D && D.isOn ? D.isOn(map, id) : flagOn(map, id); }
-  function mergeMaps(a, b) { return D && D.mergeFlags ? D.mergeFlags(a, b) : mergeFlags(a, b); }
+  function mergeMaps(a, b) { return D && D.mergeFlags ? D.mergeFlags(a, b) : mergeFlagsFallback(a, b); }
 
   function defaults() {
-    return { likes: {}, picks: {}, skips: {}, skipReasons: {}, notes: {}, compare: [], ui: { dark: false } };
+    return { likes: {}, skips: {}, skipReasons: {}, done: {}, notes: {}, picks: {}, compare: [], ui: { dark: false } };
   }
   function load() {
     var d = defaults();
     try {
       var s = JSON.parse(localStorage.getItem(LS_KEY) || '{}') || {};
-      d.likes = s.likes || {}; d.picks = s.picks || {}; d.skips = s.skips || {};
-      d.skipReasons = s.skipReasons || {}; d.notes = s.notes || {};
-      d.compare = Array.isArray(s.compare) ? s.compare.filter(function (id) { return BY_ID[id]; }).slice(0, 2) : [];
+      d.likes = s.likes || {}; d.skips = s.skips || {}; d.skipReasons = s.skipReasons || {};
+      d.done = s.done || {}; d.notes = s.notes || {}; d.picks = s.picks || {};
+      d.compare = Array.isArray(s.compare) ? s.compare : [];
       d.ui = { dark: !!(s.ui && s.ui.dark) };
     } catch (e) { /* 저장소를 못 쓰면 기본값으로 */ }
     return d;
   }
   var state = load();
+  // skipReasons 정규화 (옛 단일 reason 문자열 → chips 코드로 호환)
+  (function normalizeReasons() {
+    Object.keys(state.skipReasons || {}).forEach(function (id) {
+      var e = state.skipReasons[id]; if (!e || typeof e !== 'object') return;
+      var chips = [];
+      if (Array.isArray(e.chips)) {
+        e.chips.forEach(function (c) { if (REASON_BY[c] && chips.indexOf(c) < 0) chips.push(c); });
+      } else if (typeof e.reason === 'string' && e.reason) {
+        e.reason.split(/\s*[·,]\s*/).forEach(function (lab) {
+          var r = REASONS.filter(function (x) { return x.label === lab.trim(); })[0];
+          if (r && chips.indexOf(r.code) < 0) chips.push(r.code);
+        });
+      }
+      e.chips = chips;
+      if (typeof e.note !== 'string') e.note = e.note || '';
+      e.t = Number(e.t) || 0;
+    });
+  })();
 
   function save() {
-    try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {}
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify({
+        likes: state.likes, skips: state.skips, skipReasons: state.skipReasons, done: state.done,
+        notes: state.notes, picks: state.picks, compare: state.compare, ui: state.ui
+      }));
+    } catch (e) {}
   }
 
   function mergeNotes(a, b) {
@@ -69,21 +125,107 @@
 
   var dsync = null;
   try { if (D && D.open) dsync = D.open(APP_KEY); } catch (e) { dsync = null; }
+  function push(key) { if (dsync) { try { dsync.put(key, state[key]); } catch (e) {} } }
+  function pushMany(keys) { keys.forEach(push); }
+
   if (dsync) {
     dsync.on(function (key, val) {
       if (!val) return;
-      if (key === 'likes' || key === 'picks' || key === 'skips') {
-        state[key] = mergeMaps(state[key], val); save(); render();
-      } else if (key === 'notes' || key === 'skipReasons') {
-        var m = mergeNotes(state[key], val);
+      if (key === 'likes' || key === 'skips' || key === 'done' || key === 'picks') {
+        var m = mergeMaps(state[key], val);
         if (JSON.stringify(m) !== JSON.stringify(state[key])) { state[key] = m; save(); render(); }
+      } else if (key === 'skipReasons' || key === 'notes') {
+        var n = mergeNotes(state[key], val);
+        if (JSON.stringify(n) !== JSON.stringify(state[key])) { state[key] = n; save(); render(); }
       }
     });
-    try { dsync.start(); } catch (e) {}
   }
-  function push(key, val) { if (dsync) { try { dsync.put(key, val === undefined ? state[key] : val); } catch (e) {} } }
+  function updateSync() {
+    var pill = $('#syncPill'), txt = $('#syncText');
+    if (!pill) return;
+    pill.classList.remove('on', 'off', 'wait');
+    if (!dsync) { pill.classList.add('off'); txt.textContent = '로컬 저장'; return; }
+    var st = dsync.status();
+    if (st === 'on') { pill.classList.add('on'); txt.textContent = '동기화됨'; }
+    else if (st === 'wait') { pill.classList.add('wait'); txt.textContent = '연결 중'; }
+    else { pill.classList.add('off'); txt.textContent = '로컬 저장'; }
+  }
 
-  /* ── 필터 정의 ─────────────────────────────────────── */
+  /* ── 분류 (단일 상태 3분류) ───────────────────────── */
+  function clsOf(id) {
+    if (isOn(state.skips, id)) return 'skip';
+    if (isOn(state.likes, id)) return 'like';
+    if (isOn(state.done, id)) return 'done';
+    return '';
+  }
+  var STATE_LABEL = { done: '확인 완료', like: '좋아요', skip: '건너뛰기' };
+  var FLAG_KEY = { done: 'done', like: 'likes', skip: 'skips' };
+
+  function snapshot(id) {
+    return {
+      done: state.done[id] ? clone(state.done[id]) : null,
+      likes: state.likes[id] ? clone(state.likes[id]) : null,
+      skips: state.skips[id] ? clone(state.skips[id]) : null,
+      reason: state.skipReasons[id] ? clone(state.skipReasons[id]) : null
+    };
+  }
+  function restore(id, snap) {
+    if (!snap) return;
+    var now = Date.now();
+    state.done = setFlag(state.done, id, !!(snap.done && snap.done.v), now);
+    state.likes = setFlag(state.likes, id, !!(snap.likes && snap.likes.v), now);
+    state.skips = setFlag(state.skips, id, !!(snap.skips && snap.skips.v), now);
+    if (snap.reason) state.skipReasons[id] = Object.assign({}, snap.reason, { t: now });
+    else delete state.skipReasons[id];
+    pushMany(['done', 'likes', 'skips', 'skipReasons']);
+    save(); render();
+    toast('되돌렸습니다');
+  }
+
+  /* ── toast (행동 버튼 포함) ───────────────────────── */
+  var toastTimer = 0, toastFn = null;
+  function hideToast() { var t = $('#toast'); if (t) t.hidden = true; toastFn = null; }
+  function toast(msg, action) {
+    var t = $('#toast'); if (!t) return;
+    t.innerHTML = '<span class="toast-msg">' + esc(msg) + '</span>' +
+      (action && action.label ? '<button type="button" id="toastAct" class="toast-act">' + esc(action.label) + '</button>' : '');
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastFn = (action && action.fn) || null;
+    toastTimer = setTimeout(hideToast, action && action.label ? 6500 : 2600);
+  }
+  function undoToast(msg, id, prev) {
+    toast(msg, { label: '실행 취소', fn: function () { restore(id, prev); } });
+  }
+  var toastEl = $('#toast');
+  if (toastEl) toastEl.addEventListener('click', function (e) {
+    if (!e.target.closest('#toastAct')) return;
+    var fn = toastFn; hideToast(); if (fn) fn();
+  });
+
+  /* ── 탭(분류) + 필터 ──────────────────────────────── */
+  var view = { tab: 'todo' };
+  var TABS = [
+    { k: 'todo', label: '미확인' },
+    { k: 'done', label: '✓ 확인 완료' },
+    { k: 'like', label: '♥ 좋아요' },
+    { k: 'skip', label: '✕ 건너뛰기' },
+    { k: 'all', label: '전체' }
+  ];
+  function tabCounts() {
+    var c = { todo: 0, done: 0, like: 0, skip: 0, all: DATA.length };
+    DATA.forEach(function (it) { var v = clsOf(it.id); if (v) c[v]++; else c.todo++; });
+    return c;
+  }
+  function renderTabs() {
+    var el = $('#tabs'); if (!el) return;
+    var c = tabCounts();
+    el.innerHTML = TABS.map(function (t) {
+      return '<button type="button" role="tab" class="tab ' + t.k + '" data-tab="' + t.k + '" aria-selected="' + (view.tab === t.k) + '">' +
+        esc(t.label) + ' <small class="tcnt">' + c[t.k] + '</small></button>';
+    }).join('');
+  }
+
   var FILTERS = [
     { key: 'country', label: '국가', opts: [
       { v: '전체' }, { v: '국내' }, { v: '일본' }, { v: '해외' }, { v: '아카이브' }
@@ -106,7 +248,7 @@
       { v: '전체' }, { v: 'best', t: '🔥 인기 판매(베스트셀러)' }
     ]}
   ];
-  var f = { country: '전체', era: '전체', form: '전체', price: '전체', seller: '전체', best: '전체', q: '', sort: 'rank', pickOnly: false, likeOnly: false, hideSkip: false };
+  var f = { country: '전체', era: '전체', form: '전체', price: '전체', seller: '전체', best: '전체', q: '', sort: 'rank' };
 
   function baseCount(key, val) {
     var n = 0;
@@ -120,7 +262,6 @@
     });
     return n;
   }
-
   function haystack(it) {
     return [it.name, it.maker, it.country, it.era, it.form, it.form_detail, it.size, it.paper, it.price_text,
       it.review, it.points, it.typo, it.color, it.grid, it.idea, (it.tags || []).join(' '), it.era_note || '',
@@ -129,15 +270,18 @@
   DATA.forEach(function (it) { it._hay = haystack(it); });
 
   function match(it) {
+    var c = clsOf(it.id);
+    if (view.tab === 'todo' && c !== '') return false;
+    if (view.tab === 'done' && c !== 'done') return false;
+    if (view.tab === 'like' && c !== 'like') return false;
+    if (view.tab === 'skip' && c !== 'skip') return false;
+    if (view.tab === 'all' && c === 'skip') return false;
     if (f.country !== '전체' && it.groupLabel !== f.country) return false;
     if (f.era !== '전체' && it.era !== f.era) return false;
     if (f.form !== '전체' && it.forms.indexOf(f.form) < 0) return false;
     if (f.price !== '전체' && it.band !== f.price) return false;
     if (f.seller !== '전체' && it.seller !== f.seller) return false;
     if (f.best === 'best' && !it.bestseller) return false;
-    if (f.pickOnly && !isOn(state.picks, it.id)) return false;
-    if (f.likeOnly && !isOn(state.likes, it.id)) return false;
-    if (f.hideSkip && isOn(state.skips, it.id)) return false;
     if (f.q) {
       var words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
       for (var i = 0; i < words.length; i++) if (it._hay.indexOf(words[i]) < 0) return false;
@@ -177,30 +321,14 @@
     });
   }
 
-  /* ── 유틸 ─────────────────────────────────────────── */
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
-  function rateStr(v) { if (v == null) return ''; var s = String(v); return s.indexOf('.') < 0 ? s + '.0' : s; }
-  function $(sel, root) { return (root || document).querySelector(sel); }
-  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
-
-  var toastTimer = 0;
-  function toast(msg) {
-    var el = $('#toast'); if (!el) return;
-    el.textContent = msg; el.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2200);
-  }
-
   /* ── 필터 칩 렌더 ─────────────────────────────────── */
   function renderFilters() {
-    var wrap = $('#filterRows');
+    var wrap = $('#filterRows'); if (!wrap) return;
     wrap.innerHTML = FILTERS.map(function (g) {
       var chips = g.opts.map(function (o) {
         var label = o.t || o.v;
+        // 0건인 필터 값은 숨김(전체 제외)
+        if (o.v !== '전체' && baseCount(g.key, o.v) === 0) return '';
         var count = o.v === '전체' ? DATA.length : baseCount(g.key, o.v);
         var pressed = f[g.key] === o.v;
         return '<button class="chip" type="button" data-filter="' + g.key + '" data-val="' + esc(o.v) + '" aria-pressed="' + pressed + '">' +
@@ -211,25 +339,30 @@
   }
 
   /* ── 카드 ─────────────────────────────────────────── */
+  function skipReasonText(id) {
+    var r = state.skipReasons[id];
+    if (!r) return '';
+    var labs = (r.chips || []).map(reasonLabel);
+    if (!labs.length && r.reason) labs = [r.reason];
+    return labs.join(' · ') + (r.note ? (labs.length ? ' — ' : '') + r.note : '');
+  }
   function stateBadges(it) {
     var b = '';
+    var c = clsOf(it.id);
     if (it.bestseller) b += '<span class="badge best">🏆 베스트셀러</span>';
-    if (isOn(state.likes, it.id)) b += '<span class="badge like">♥ 좋아요</span>';
-    if (isOn(state.picks, it.id)) b += '<span class="badge pick">★ 개편 후보</span>';
-    if (state.compare.indexOf(it.id) >= 0) b += '<span class="badge cmp">⇄ 비교</span>';
-    if (isOn(state.skips, it.id)) {
-      var r = state.skipReasons[it.id];
-      b += '<span class="badge skip">✕ 건너뜀' + (r && r.reason ? ' · ' + esc(r.reason) : '') + '</span>';
+    if (c === 'done') b += '<span class="badge done">✓ 확인 완료</span>';
+    if (c === 'like') b += '<span class="badge like">♥ 좋아요</span>';
+    if (c === 'skip') {
+      var rt = skipReasonText(it.id);
+      b += '<span class="badge skip">✕ 건너뜀' + (rt ? ' · ' + esc(rt) : '') + '</span>';
     }
     return b;
   }
 
   function cardHTML(it) {
-    var like = isOn(state.likes, it.id), pick = isOn(state.picks, it.id), skip = isOn(state.skips, it.id);
-    var cmp = state.compare.indexOf(it.id) >= 0;
-    var note = state.notes[it.id];
-    var sk = state.skipReasons[it.id];
-    var cls = 'card' + (pick ? ' is-pick' : '') + (cmp ? ' in-compare' : '') + (skip ? ' is-skip' : '');
+    var c = clsOf(it.id);
+    var note = c === 'skip' ? skipReasonText(it.id) : '';
+    var cls = 'card' + (c ? ' is-' + c : '');
     var price = esc(it.price_text);
     var hasStructured = it.rating != null || it.reviews != null || !!it.bought || !!it.rank_text;
     var review = !hasStructured && it.review && it.review !== '미확인' && it.review !== '—' ? ' <small>· ' + esc(it.review) + '</small>' : '';
@@ -243,127 +376,62 @@
       if (it.rank_text && it.rank_text.indexOf('미확인') < 0) rateLine += '<p class="c-rank">🏆 ' + esc(it.rank_text) + '</p>';
     }
     var sellerTag = it.seller && it.seller !== '아카이브' ? '<span class="tag seller">' + esc(it.seller) + '</span>' : '';
+    var extraTag = (it.extras && it.extras.length) ? '<span class="tag extra">추가 이미지 ' + it.extras.length + '</span>' : '';
     return '<article class="' + cls + '" data-id="' + it.id + '">' +
       '<div class="thumb"><button class="thumb-btn" type="button" data-act="detail" data-id="' + it.id + '" aria-label="' + esc(it.name) + ' 상세 보기">' +
         '<img src="' + esc(it.img) + '" alt="' + esc(it.name) + '" loading="lazy" decoding="async">' +
       '</button><div class="badges">' + stateBadges(it) + '</div></div>' +
       '<div class="card-body">' +
-        '<h3 class="c-title">' + esc(it.name) + '</h3>' +
+        '<h3 class="c-title"><button type="button" class="title-btn" data-act="detail" data-id="' + it.id + '">' + esc(it.name) + '</button></h3>' +
         '<p class="c-maker">' + esc(it.maker) + ' · ' + esc(it.groupLabel) + '</p>' +
         '<div class="c-tags"><span class="tag era">' + esc(it.era) + '</span><span class="tag form">' + esc(it.form) + '</span>' +
-          (it.archive ? '<span class="tag">아카이브</span>' : '') + sellerTag + '</div>' +
+          (it.archive ? '<span class="tag">아카이브</span>' : '') + sellerTag + extraTag + '</div>' +
         '<p class="c-price">' + price + review + '</p>' + rateLine +
         '<div class="c-actions">' +
-          '<button class="act' + (like ? ' on-like' : '') + '" type="button" data-act="like" data-id="' + it.id + '" title="좋아요" aria-pressed="' + like + '">♥ 좋아요</button>' +
-          '<button class="act' + (pick ? ' on-pick' : '') + '" type="button" data-act="pick" data-id="' + it.id + '" title="개편 후보 (2027 달력 적용)" aria-pressed="' + pick + '">★ 후보</button>' +
-          '<button class="act' + (skip ? ' on-skip' : '') + '" type="button" data-act="skip" data-id="' + it.id + '" title="건너뛰기 (사유 기록)" aria-pressed="' + skip + '">✕ 건너뛰기</button>' +
-          '<button class="act' + (cmp ? ' on-cmp' : '') + '" type="button" data-act="compare" data-id="' + it.id + '" title="비교 담기 (최대 2개)" aria-pressed="' + cmp + '">⇄ 비교</button>' +
-          '<button class="act' + (note && note.text ? ' on-like' : '') + '" type="button" data-act="memo" data-id="' + it.id + '" title="메모">✎ 메모</button>' +
+          '<button class="act done' + (c === 'done' ? ' on' : '') + '" type="button" data-act="done" data-id="' + it.id + '" title="확인 완료" aria-pressed="' + (c === 'done') + '">✓ 확인 완료</button>' +
+          '<button class="act like' + (c === 'like' ? ' on' : '') + '" type="button" data-act="like" data-id="' + it.id + '" title="좋아요" aria-pressed="' + (c === 'like') + '">♥ 좋아요</button>' +
+          '<button class="act skip' + (c === 'skip' ? ' on' : '') + '" type="button" data-act="skip" data-id="' + it.id + '" title="건너뛰기 (사유 기록)" aria-pressed="' + (c === 'skip') + '">✕ 건너뛰기</button>' +
         '</div>' +
-        (note && note.text ? '<p class="c-note">' + esc(note.text) + '</p>' : '') +
-        (skip && sk && (sk.reason || sk.note) ? '<p class="c-note skipnote">건너뜀 사유: ' + esc(sk.reason || '') + (sk.note ? ' — ' + esc(sk.note) : '') + '</p>' : '') +
+        (note ? '<p class="c-note skipnote">건너뜀 사유: ' + esc(note) + '</p>' : '') +
       '</div></article>';
   }
 
   function currentList() {
-    var list = DATA.filter(match);
-    return sortList(list);
+    return sortList(DATA.filter(match));
   }
 
   function render() {
     var list = currentList();
-    $('#grid').innerHTML = list.map(cardHTML).join('');
-    $('#empty').hidden = list.length > 0;
-    var picks = 0, likes = 0, skips = 0;
-    DATA.forEach(function (it) {
-      if (isOn(state.picks, it.id)) picks++;
-      if (isOn(state.likes, it.id)) likes++;
-      if (isOn(state.skips, it.id)) skips++;
+    var grid = $('#grid'); if (grid) grid.innerHTML = list.map(cardHTML).join('');
+    var empty = $('#empty'); if (empty) empty.hidden = list.length > 0;
+    var c = tabCounts();
+    var rc = $('#resultCount');
+    if (rc) rc.innerHTML = '<strong>' + list.length + '건</strong> 표시 · 전체 ' + DATA.length + '건 · 미확인 ' + c.todo +
+      ' · ✓ 확인 완료 ' + c.done + ' · ♥ 좋아요 ' + c.like + ' · ✕ 건너뜀 ' + c.skip;
+    renderTabs();
+    $$('#filterRows .chip').forEach(function (ch) {
+      ch.setAttribute('aria-pressed', String(f[ch.dataset.filter] === ch.dataset.val));
     });
-    $('#resultCount').innerHTML = '<strong>' + list.length + '건</strong> 표시 · 전체 ' + DATA.length + '건 · ♥ ' + likes + ' · ★ 후보 ' + picks + ' · ✕ 건너뜀 ' + skips;
-    updateCompareBar();
-    // 필터 칩 pressed 상태
-    $$('#filterRows .chip').forEach(function (c) {
-      c.setAttribute('aria-pressed', String(f[c.dataset.filter] === c.dataset.val));
-    });
-    // 상세 모달이 열려 있으면 내용도 갱신
     if (detailId) fillDetail(detailId);
-  }
-
-  /* ── 비교함 ─────────────────────────────────────── */
-  function updateCompareBar() {
-    var ids = state.compare;
-    $('#cmpCountTop').textContent = ids.length;
-    var bar = $('#cmpbar');
-    if (!ids.length) { bar.hidden = true; return; }
-    bar.hidden = false;
-    var names = ids.map(function (id) { return BY_ID[id] ? BY_ID[id].name : id; }).join('  vs  ');
-    $('#cmpTxt').textContent = '비교함 ' + ids.length + '/2 · ' + names;
-    $('#cmpGo').disabled = ids.length < 2;
-  }
-  function toggleCompare(id) {
-    var i = state.compare.indexOf(id);
-    if (i >= 0) state.compare.splice(i, 1);
-    else {
-      if (state.compare.length >= 2) {
-        state.compare.shift();
-        toast('비교는 2개까지 — 먼저 담은 항목을 빼고 담았습니다');
-      }
-      state.compare.push(id);
-    }
-    save(); render();
-    if (detailId) fillDetail(detailId);
-  }
-  function clearCompare() { state.compare = []; save(); render(); }
-
-  function openCompare() {
-    if (state.compare.length < 2) { toast('비교할 항목을 2개 담아 주세요'); return; }
-    var a = BY_ID[state.compare[0]], b = BY_ID[state.compare[1]];
-    var rows = [
-      ['', 'img'], ['제목·제작처', 'name'], ['국가·시대', function (x) { return esc(x.country) + ' · ' + esc(x.era) + (x.era_note ? ' (' + esc(x.era_note) + ')' : ''); }],
-      ['형태·크기', function (x) { return esc(x.form) + ' · ' + esc(x.form_detail) + '<br><span style="color:var(--muted)">' + esc(x.size) + '</span>'; }],
-      ['가격', function (x) { return '<b>' + esc(x.price_text) + '</b>'; }],
-      ['리뷰', function (x) { return esc(x.review); }],
-      ['판매처', function (x) { return esc(x.seller || '미확인') + (x.seller_detail ? '<br><span style="color:var(--muted)">' + esc(x.seller_detail) + '</span>' : ''); }],
-      ['평점·리뷰 수', function (x) { return x.rating != null ? '★ ' + rateStr(x.rating) + ' · ' + Number(x.reviews || 0).toLocaleString('ko-KR') + '개' : (x.reviews != null ? Number(x.reviews).toLocaleString('ko-KR') + '개' : '미확인'); }],
-      ['순위·구매', function (x) { return esc([x.rank_text, x.bought].filter(Boolean).join(' · ') || '미확인'); }],
-      ['용지·질감', function (x) { return esc(x.paper); }],
-      ['타이포', function (x) { return esc(x.typo); }],
-      ['색감', function (x) { return esc(x.color); }],
-      ['그리드', function (x) { return esc(x.grid); }],
-      ['구성·포인트', function (x) { return esc(x.points); }],
-      ['판매 개편 아이디어', function (x) { return esc(x.idea); }],
-      ['원본', function (x) { return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">원본 페이지 ↗</a><br><span style="color:var(--muted)">이미지: ' + esc(x.img_source) + '</span>'; }]
-    ];
-    var html = '<div class="cmp-table">';
-    rows.forEach(function (r) {
-      var label = r[0], kind = r[1];
-      if (kind === 'img') {
-        html += '<div class="cmp-label">이미지</div>' +
-          '<div class="cmp-img cmp-cell"><img src="' + esc(a.img) + '" alt="' + esc(a.name) + '"></div>' +
-          '<div class="cmp-img cmp-cell"><img src="' + esc(b.img) + '" alt="' + esc(b.name) + '"></div>';
-      } else if (kind === 'name') {
-        html += '<div class="cmp-label">제목·제작처</div>' +
-          '<div class="cmp-name cmp-cell">' + esc(a.name) + '<small>' + esc(a.maker) + '</small></div>' +
-          '<div class="cmp-name cmp-cell">' + esc(b.name) + '<small>' + esc(b.maker) + '</small></div>';
-      } else {
-        html += '<div class="cmp-label">' + esc(label) + '</div>' +
-          '<div class="cmp-cell">' + kind(a) + '</div><div class="cmp-cell">' + kind(b) + '</div>';
-      }
-    });
-    html += '</div>';
-    $('#cmpBody').innerHTML = html;
-    $('#cmpSub').textContent = a.name + '  vs  ' + b.name;
-    openOverlay('#compareModal');
   }
 
   /* ── 상세 모달 ─────────────────────────────────────── */
   var detailId = null;
+  function extraGalleryHTML(it) {
+    var ex = it.extras || [];
+    if (!ex.length) return '';
+    return '<div class="d-extra">' +
+      '<h4>추가 이미지 <small>' + ex.length + '장</small></h4>' +
+      '<div class="extra-grid n' + ex.length + '">' +
+      ex.map(function (src, i) {
+        return '<figure class="extra-item"><img src="' + esc(src) + '" alt="' + esc(it.name) + ' 추가 이미지 ' + (i + 1) + '" loading="lazy" decoding="async">' +
+          '<figcaption>추가 이미지 ' + (i + 1) + ' / ' + ex.length + '</figcaption></figure>';
+      }).join('') +
+      '</div></div>';
+  }
   function fillDetail(id) {
     var it = BY_ID[id]; if (!it) return;
-    var like = isOn(state.likes, id), pick = isOn(state.picks, id), skip = isOn(state.skips, id);
-    var cmp = state.compare.indexOf(id) >= 0;
-    var note = state.notes[id];
+    var c = clsOf(id);
     var html = '<div class="detail-img"><img src="' + esc(it.img) + '" alt="' + esc(it.name) + '"></div>' +
       '<div class="detail-body">' +
         '<div class="d-kicker">' + esc(it.groupLabel) + ' · ' + esc(it.country) + ' · ' + esc(it.era) + ' · ' + esc(it.form) + '</div>' +
@@ -371,100 +439,124 @@
         '<p class="d-maker">' + esc(it.maker) + '</p>' +
         '<dl class="d-meta">' +
           '<div><dt>가격</dt><dd>' + esc(it.price_text) + '</dd></div>' +
-          '<div><dt>리뷰</dt><dd>' + esc(it.review) + '</dd></div>' +
           (it.rating != null || it.reviews != null || it.bought || it.rank_text ?
-            '<div><dt>평점·리뷰 수</dt><dd>' + (it.rating != null ? '★ ' + rateStr(it.rating) : '미확인') + ' · ' + (it.reviews != null ? Number(it.reviews).toLocaleString('ko-KR') + '개' : '미확인') + '</dd></div>' +
-            '<div><dt>구매·순위</dt><dd>' + esc([it.bought, it.rank_text].filter(Boolean).join(' · ') || '미확인') + '</dd></div>' : '') +
+            '<div><dt>평점·리뷰</dt><dd>' + (it.rating != null ? '★ ' + rateStr(it.rating) : '미확인') + ' · ' + (it.reviews != null ? Number(it.reviews).toLocaleString('ko-KR') + '개' : '미확인') + '</dd></div>' +
+            '<div><dt>구매·순위</dt><dd>' + esc([it.bought, it.rank_text].filter(Boolean).join(' · ') || '미확인') + '</dd></div>' :
+            (it.review && it.review !== '미확인' ? '<div><dt>리뷰</dt><dd>' + esc(it.review) + '</dd></div>' : '')) +
           (it.seller ? '<div class="wide"><dt>판매처</dt><dd>' + esc(it.seller) + (it.seller_detail ? ' — ' + esc(it.seller_detail) : '') + '</dd></div>' : '') +
           '<div><dt>크기</dt><dd>' + esc(it.size) + '</dd></div>' +
           '<div><dt>용지·질감</dt><dd>' + esc(it.paper) + '</dd></div>' +
           '<div class="wide"><dt>형태</dt><dd>' + esc(it.form) + ' — ' + esc(it.form_detail) + '</dd></div>' +
         '</dl>' +
-        '<div class="d-block"><h4>타이포 · 색감 · 그리드</h4><div class="d-feat">' +
-          '<div><b>타이포</b><span>' + esc(it.typo) + '</span></div>' +
-          '<div><b>색감</b><span>' + esc(it.color) + '</span></div>' +
-          '<div><b>그리드</b><span>' + esc(it.grid) + '</span></div>' +
-        '</div></div>' +
-        '<div class="d-block"><h4>구성·디자인 포인트</h4><p>' + esc(it.points) + '</p>' +
-          (it.archive ? '<p style="color:var(--muted);font-size:12.5px;margin-top:6px">' + esc(it.points === '' ? '' : '아카이브: ' + (it.commons_artist || '') + ' · 라이선스 ' + it.license + ' · Wikimedia Commons') + '</p>' : '') +
-        '</div>' +
-        '<div class="d-idea"><h4>판매 개편 아이디어 · 뉴랑마켓 2027</h4><p>' + esc(it.idea) + '</p></div>' +
-        '<div class="d-links"><a href="' + esc(it.url) + '" target="_blank" rel="noopener">원본 상품/출처 페이지 열기 ↗</a><span>이미지 출처: ' + esc(it.img_source) + '</span></div>' +
         '<div class="d-actions">' +
-          '<button class="act' + (like ? ' on-like' : '') + '" type="button" data-act="like" data-id="' + id + '">♥ 좋아요</button>' +
-          '<button class="act' + (pick ? ' on-pick' : '') + '" type="button" data-act="pick" data-id="' + id + '">★ 개편 후보</button>' +
-          '<button class="act' + (skip ? ' on-skip' : '') + '" type="button" data-act="skip" data-id="' + id + '">✕ 건너뛰기</button>' +
-          '<button class="act' + (cmp ? ' on-cmp' : '') + '" type="button" data-act="compare" data-id="' + id + '">⇄ 비교 담기</button>' +
-          '<button class="act" type="button" data-act="memo" data-id="' + id + '">✎ 메모</button>' +
+          '<button class="d-btn done' + (c === 'done' ? ' on' : '') + '" type="button" data-act="done" data-id="' + id + '" aria-pressed="' + (c === 'done') + '">✓ 확인 완료' + (c === 'done' ? ' ✓' : '') + '</button>' +
+          '<button class="d-btn like' + (c === 'like' ? ' on' : '') + '" type="button" data-act="like" data-id="' + id + '" aria-pressed="' + (c === 'like') + '">♥ 좋아요' + (c === 'like' ? ' ✓' : '') + '</button>' +
+          '<button class="d-btn skip' + (c === 'skip' ? ' on' : '') + '" type="button" data-act="skip" data-id="' + id + '" aria-pressed="' + (c === 'skip') + '">✕ 건너뛰기' + (c === 'skip' ? ' ✓' : '') + '</button>' +
+          (it.shop ? '<a class="shop-btn" href="' + esc(it.shop.url) + '" target="_blank" rel="noopener noreferrer" title="' + esc(it.shop.name + ' — ' + (it.shop.note || '')) + '">쇼핑몰 바로가기 ↗</a>' : '') +
         '</div>' +
-        (note && note.text ? '<p class="c-note" style="margin-top:12px">메모: ' + esc(note.text) + '</p>' : '') +
+        (it.shop ? '<p class="shop-line"><b>' + esc(it.shop.name) + '</b> · ' + esc(it.shop.note || '') + '</p>'
+                 : (it.shop_note ? '<p class="shop-line muted">쇼핑몰 링크 미표시 — ' + esc(it.shop_note) + '</p>' : '')) +
+        extraGalleryHTML(it) +
+        '<div class="d-idea"><h4>판매·개편 아이디어 · 뉴랑마켓 2027</h4><p>' + esc(it.idea) + '</p></div>' +
+        '<div class="d-links"><a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">원본 상품/출처 페이지 열기 ↗</a><span>이미지 출처: ' + esc(it.img_source) + '</span></div>' +
+        (it.archive ? '<p class="d-credit">아카이브: ' + esc(it.commons_artist || '작가 미상') + ' · 라이선스 ' + esc(it.license || '') + ' · Wikimedia Commons</p>' : '') +
       '</div>';
     $('#detailInner').innerHTML = html;
   }
   function openDetail(id) {
     if (!BY_ID[id]) return;
-    if (detailId) closeOverlay('#detailModal', true);
     detailId = id;
     fillDetail(id);
     openOverlay('#detailModal');
+    var card = $('#detailCard'); if (card) card.scrollTop = 0;
   }
 
-  /* ── 건너뛰기 · 메모 ─────────────────────────────── */
-  var REASONS = ['취향 아님', '이미 있음(중복)', '가격대 벗어남', '제작 난이도 높음', '판매성 낮음', '자료 부족'];
-  var skipTarget = null, skipReason = '';
+  /* ── 건너뛰기 사유 모달 ───────────────────────────── */
+  var skipTarget = null, skipSel = {};
+  function reasonCounts() {
+    var rc = {};
+    Object.keys(state.skipReasons || {}).forEach(function (id) {
+      var e = state.skipReasons[id]; if (!e || !Array.isArray(e.chips)) return;
+      e.chips.forEach(function (c) { if (REASON_BY[c]) rc[c] = (rc[c] || 0) + 1; });
+    });
+    return rc;
+  }
+  function sortedReasons() {
+    var rc = reasonCounts();
+    return REASONS.map(function (r, i) { return { r: r, i: i, n: rc[r.code] || 0 }; })
+      .sort(function (a, b) { return (b.n - a.n) || (a.i - b.i); })
+      .map(function (x) { return x.r; });
+  }
+  function renderReasonChips() {
+    var box = $('#reasonChips'); if (!box) return;
+    var rc = reasonCounts();
+    box.innerHTML = sortedReasons().map(function (r) {
+      var on = !!skipSel[r.code], n = rc[r.code] || 0;
+      return '<button class="reason' + (on ? ' on' : '') + '" type="button" data-rchip="' + r.code + '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + esc(r.label) + (n ? ' · 누적 ' + n + '회' : '') + '">' +
+        esc(r.label) + (n ? '<span class="rcnt">' + n + '</span>' : '') + '</button>';
+    }).join('');
+  }
   function openSkip(id) {
     var it = BY_ID[id]; if (!it) return;
-    skipTarget = id;
-    var cur = state.skipReasons[id];
-    skipReason = cur && cur.reason ? cur.reason : '';
+    skipTarget = id; skipSel = {};
+    var cur = state.skipReasons[id] || {};
+    (cur.chips || []).forEach(function (c) { if (REASON_BY[c]) skipSel[c] = 1; });
     $('#skipWho').textContent = it.name + ' — ' + it.maker;
-    $('#reasonChips').innerHTML = REASONS.map(function (r) {
-      return '<button class="reason" type="button" data-reason="' + esc(r) + '" aria-pressed="' + (skipReason === r) + '">' + esc(r) + '</button>';
-    }).join('');
-    $('#skipNote').value = cur && cur.note ? cur.note : '';
-    $('#skipUnset').hidden = !isOn(state.skips, id);
+    $('#skipNote').value = cur.note || '';
+    $('#skipUnset').hidden = clsOf(id) !== 'skip';
+    renderReasonChips();
     openOverlay('#skipModal');
   }
   function confirmSkip() {
     if (!skipTarget) return;
-    var id = skipTarget, ts = Date.now();
-    state.skips = setFlag(state.skips, id, true, ts);
-    state.skipReasons[id] = { reason: skipReason, note: $('#skipNote').value.trim(), t: ts };
-    push('skips'); push('skipReasons', state.skipReasons);
+    var id = skipTarget, now = Date.now();
+    var prev = snapshot(id);
+    var chips = sortedReasons().filter(function (r) { return skipSel[r.code]; }).map(function (r) { return r.code; });
+    var memo = ($('#skipNote').value || '').trim().slice(0, 200);
+    state.skips = setFlag(state.skips, id, true, now);
+    state.likes = setFlag(state.likes, id, false, now);
+    state.done = setFlag(state.done, id, false, now);
+    state.skipReasons[id] = { chips: chips, reason: chips.map(reasonLabel).join(' · '), note: memo, t: now };
+    pushMany(['skips', 'likes', 'done', 'skipReasons']);
     save(); closeOverlay('#skipModal'); render();
-    toast('건너뛰기로 표시했습니다' + (skipReason ? ' · ' + skipReason : ''));
+    undoToast('건너뛰기 — 목록에서 숨겼습니다' + (chips.length ? ' · 사유 ' + chips.length + '개' : '') + (memo ? ' · 메모' : ''), id, prev);
   }
   function unsetSkip() {
     if (!skipTarget) return;
-    var id = skipTarget, ts = Date.now();
-    state.skips = setFlag(state.skips, id, false, ts);
+    var id = skipTarget, now = Date.now();
+    var prev = snapshot(id);
+    state.skips = setFlag(state.skips, id, false, now);
     delete state.skipReasons[id];
-    push('skips'); push('skipReasons', state.skipReasons);
+    pushMany(['skips', 'skipReasons']);
     save(); closeOverlay('#skipModal'); render();
-    toast('건너뛰기를 해제했습니다');
+    undoToast('건너뛰기 분류를 해제했습니다 — 미확인으로 되돌림', id, prev);
   }
 
-  var noteTarget = null;
-  function openNote(id) {
-    var it = BY_ID[id]; if (!it) return;
-    noteTarget = id;
-    var cur = state.notes[id];
-    $('#noteWho').textContent = it.name + ' — ' + it.maker;
-    $('#noteText').value = cur && cur.text ? cur.text : '';
-    openOverlay('#noteModal');
-    setTimeout(function () { try { $('#noteText').focus(); } catch (e) {} }, 30);
+  /* ── 분류 동작 ─────────────────────────────────────── */
+  function handleClass(k, id) {
+    if (!BY_ID[id]) return;
+    if (k === 'skip') { openSkip(id); return; }
+    var cur = clsOf(id);
+    var prev = snapshot(id);
+    var now = Date.now();
+    if (cur === k) {
+      state[FLAG_KEY[k]] = setFlag(state[FLAG_KEY[k]], id, false, now);
+      pushMany([FLAG_KEY[k]]);
+      save(); render();
+      undoToast('‘' + STATE_LABEL[k] + '’ 분류를 해제했습니다 — 미확인으로 되돌림', id, prev);
+      return;
+    }
+    ['done', 'like', 'skip'].forEach(function (x) {
+      var key = FLAG_KEY[x];
+      state[key] = setFlag(state[key], id, x === k, now);
+    });
+    delete state.skipReasons[id];
+    pushMany(['done', 'likes', 'skips', 'skipReasons']);
+    save(); render();
+    var msg = k === 'done' ? '✓ 확인 완료 — 확인한 달력으로 정리했습니다'
+      : '♥ 좋아요 — 마음에 드는 레퍼런스로 담았습니다';
+    undoToast(msg, id, prev);
   }
-  function saveNote() {
-    if (!noteTarget) return;
-    var id = noteTarget, text = $('#noteText').value.trim();
-    if (text) state.notes[id] = { text: text, t: Date.now() };
-    else delete state.notes[id];
-    push('notes', state.notes);
-    save(); closeOverlay('#noteModal'); render();
-    if (detailId === id) fillDetail(id);
-    toast(text ? '메모를 저장했습니다' : '메모를 삭제했습니다');
-  }
-  function deleteNote() { $('#noteText').value = ''; saveNote(); }
 
   /* ── 모달 열기/닫기 (ESC · 백드롭 · 스와이프) ────── */
   var overlayStack = [];
@@ -482,6 +574,7 @@
     el.hidden = true;
     overlayStack = overlayStack.filter(function (s) { return s !== sel; });
     if (sel === '#detailModal') detailId = null;
+    if (sel === '#skipModal') skipTarget = null;
     if (!overlayStack.length) {
       document.body.style.overflow = '';
       if (!silent && lastFocus && lastFocus.focus) { try { lastFocus.focus({ preventScroll: true }); } catch (e) {} }
@@ -499,71 +592,52 @@
   });
 
   document.addEventListener('click', function (e) {
+    var t0 = e.target;
     // 백드롭 클릭 닫기
-    var ov = e.target.closest ? e.target.closest('.overlay') : null;
-    if (ov && e.target === ov) { closeOverlay('#' + ov.id); return; }
-    // 모달 닫기 버튼
-    var cl = e.target.closest ? e.target.closest('[data-close]') : null;
+    var ov = t0.closest ? t0.closest('.overlay') : null;
+    if (ov && t0 === ov) { closeOverlay('#' + ov.id); return; }
+    var cl = t0.closest ? t0.closest('[data-close]') : null;
     if (cl) { var o2 = cl.closest('.overlay'); if (o2) closeOverlay('#' + o2.id); return; }
 
+    // 탭
+    var tb = t0.closest ? t0.closest('[data-tab]') : null;
+    if (tb) { view.tab = tb.dataset.tab; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+
     // 필터 칩
-    var chip = e.target.closest('.chip[data-filter]');
+    var chip = t0.closest ? t0.closest('.chip[data-filter]') : null;
     if (chip) { f[chip.dataset.filter] = chip.dataset.val; render(); return; }
 
-    // 건너뛰기 사유 칩
-    var rc = e.target.closest('.reason[data-reason]');
+    // 사유 칩
+    var rc = t0.closest ? t0.closest('[data-rchip]') : null;
     if (rc) {
-      skipReason = (skipReason === rc.dataset.reason) ? '' : rc.dataset.reason;
-      $$('#reasonChips .reason').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.reason === skipReason)); });
+      var code = rc.dataset.rchip;
+      if (skipSel[code]) delete skipSel[code]; else skipSel[code] = 1;
+      renderReasonChips();
       return;
     }
 
     // 카드/모달 액션
-    var b = e.target.closest('[data-act]');
+    var b = t0.closest ? t0.closest('[data-act]') : null;
     if (b) {
       var id = b.dataset.id, act = b.dataset.act;
       if (!id || !BY_ID[id]) return;
       if (act === 'detail') { openDetail(id); return; }
-      if (act === 'like') { toggleFlag('likes', id); return; }
-      if (act === 'pick') { toggleFlag('picks', id); return; }
-      if (act === 'skip') { openSkip(id); return; }
-      if (act === 'compare') { toggleCompare(id); return; }
-      if (act === 'memo') { openNote(id); return; }
+      if (act === 'done' || act === 'like' || act === 'skip') { handleClass(act, id); return; }
       return;
     }
 
     // 기타 버튼
-    var t = e.target.closest('button'); if (!t) return;
+    var t = t0.closest ? t0.closest('button') : null; if (!t) return;
     if (t.id === 'btnTheme') { toggleTheme(); }
-    else if (t.id === 'btnCompareTop') { if (state.compare.length >= 2) openCompare(); else { toast(state.compare.length ? '한 개 더 담으면 나란히 비교할 수 있습니다' : '비교함이 비어 있습니다 — 카드의 ⇄ 비교를 눌러 담으세요'); } }
-    else if (t.id === 'cmpGo') { openCompare(); }
-    else if (t.id === 'cmpClear') { clearCompare(); }
     else if (t.id === 'btnReset') { resetFilters(); }
-    else if (t.id === 'tgPick') { f.pickOnly = !f.pickOnly; syncToggles(); render(); }
-    else if (t.id === 'tgLike') { f.likeOnly = !f.likeOnly; syncToggles(); render(); }
-    else if (t.id === 'tgHideSkip') { f.hideSkip = !f.hideSkip; syncToggles(); render(); }
     else if (t.id === 'skipConfirm') { confirmSkip(); }
     else if (t.id === 'skipUnset') { unsetSkip(); }
-    else if (t.id === 'noteSave') { saveNote(); }
-    else if (t.id === 'noteDelete') { deleteNote(); }
   });
-
-  function toggleFlag(kind, id) {
-    var on = !isOn(state[kind], id);
-    state[kind] = setFlag(state[kind], id, on, Date.now());
-    push(kind); save(); render();
-  }
 
   function resetFilters() {
     f.country = '전체'; f.era = '전체'; f.form = '전체'; f.price = '전체'; f.seller = '전체'; f.best = '전체'; f.q = ''; f.sort = 'rank';
-    f.pickOnly = false; f.likeOnly = false; f.hideSkip = false;
     $('#q').value = ''; $('#sort').value = 'rank';
-    syncToggles(); render();
-  }
-  function syncToggles() {
-    $('#tgPick').setAttribute('aria-pressed', String(f.pickOnly));
-    $('#tgLike').setAttribute('aria-pressed', String(f.likeOnly));
-    $('#tgHideSkip').setAttribute('aria-pressed', String(f.hideSkip));
+    render();
   }
 
   var qTimer = 0;
@@ -579,7 +653,7 @@
     document.documentElement.setAttribute('data-theme', state.ui.dark ? 'dark' : 'light');
     $('#btnTheme').textContent = state.ui.dark ? '☀ 라이트' : '◐ 다크';
     var m = document.querySelector('meta[name="theme-color"]');
-    if (m) m.setAttribute('content', state.ui.dark ? '#15120e' : '#f3ede2');
+    if (m) m.setAttribute('content', state.ui.dark ? '#141518' : '#F6F7F8');
   }
   function toggleTheme() { state.ui.dark = !state.ui.dark; save(); applyTheme(); }
 
@@ -603,22 +677,28 @@
   /* ── 시작 ─────────────────────────────────────────── */
   function init() {
     applyTheme();
-    // 헤더 통계
     var by = { '국내': 0, '일본': 0, '해외': 0, '아카이브': 0 };
     DATA.forEach(function (it) { by[it.groupLabel] = (by[it.groupLabel] || 0) + 1; });
     var imgs = DATA.filter(function (it) { return !!it.img; }).length;
     var bs = DATA.filter(function (it) { return it.bestseller; }).length;
+    var ex = DATA.reduce(function (n, it) { return n + ((it.extras || []).length); }, 0);
+    var exItems = DATA.filter(function (it) { return (it.extras || []).length; }).length;
+    var shops = DATA.filter(function (it) { return !!it.shop; }).length;
     $('#headStats').textContent = '국내 ' + by['국내'] + ' · 일본 ' + by['일본'] + ' · 해외 ' + by['해외'] + ' · 아카이브 ' + by['아카이브'] +
-      ' = ' + DATA.length + '건 · 🏆 베스트셀러 ' + bs + '건 · 실제 이미지 ' + imgs + '건 확보 · 2026-12-29 확인 기준';
+      ' = ' + DATA.length + '건 · 🏆 베스트셀러 ' + bs + '건 · 이미지 ' + imgs + '장 + 추가 ' + ex + '장(' + exItems + '건) · 쇼핑몰 링크 ' + shops + '건 · 2026-12-29 확인';
     renderFilters();
-    syncToggles();
     render();
+    updateSync();
+    if (dsync) {
+      try { dsync.start().then(updateSync).catch(updateSync); } catch (e) { updateSync(); }
+      setInterval(updateSync, 4000);
+    }
   }
 
   // 테스트/디버그용 노출
   function resetMarks() {
     var ts = Date.now();
-    ['likes', 'picks', 'skips'].forEach(function (k) {
+    ['likes', 'done', 'skips'].forEach(function (k) {
       var o = {};
       Object.keys(state[k] || {}).forEach(function (id) { o[id] = { v: 0, t: ts }; });
       state[k] = o; push(k);
@@ -631,14 +711,13 @@
   window.VCB = {
     state: function () { return state; },
     filter: function () { return f; },
+    view: function () { return view; },
     list: currentList,
     render: render,
+    clsOf: clsOf,
     openDetail: openDetail,
-    openCompare: openCompare,
     openSkip: openSkip,
-    openNote: openNote,
-    toggleCompare: toggleCompare,
-    toggleFlag: toggleFlag,
+    handleClass: handleClass,
     resetMarks: resetMarks,
     openOverlays: function () { return overlayStack.slice(); }
   };
