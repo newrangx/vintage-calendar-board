@@ -321,6 +321,87 @@
     });
   }
 
+  /* ── 상단 필터 접기·펼치기 (모바일 ≤768px 기본 접힘) ───── */
+  var PANEL_LS = 'vcb_filter_collapsed_v1';
+  var mqMobile = window.matchMedia ? window.matchMedia('(max-width: 768px)') : null;
+  var filterOpen = false;
+
+  function isMobileView() { return mqMobile ? mqMobile.matches : (window.innerWidth <= 768); }
+  function readCollapsedPref() {
+    try { var v = localStorage.getItem(PANEL_LS); return v === null ? null : v === '1'; } catch (e) { return null; }
+  }
+  function writeCollapsedPref(c) { try { localStorage.setItem(PANEL_LS, c ? '1' : '0'); } catch (e) {} }
+
+  function activeFilterCount() {
+    var n = 0;
+    ['country', 'era', 'form', 'price', 'seller', 'best'].forEach(function (k) { if (f[k] !== '전체') n++; });
+    if (f.q) n++;
+    if (f.sort !== 'rank') n++;
+    return n;
+  }
+  function updateFilterToggle() {
+    var n = activeFilterCount();
+    var badge = $('#ftBadge'); if (badge) { badge.textContent = String(n); badge.hidden = n === 0; }
+    var btn = $('#btnFilter');
+    if (btn) {
+      btn.setAttribute('aria-expanded', String(filterOpen));
+      btn.setAttribute('aria-label', (filterOpen ? '필터 접기' : '필터 펼치기') + (n ? ' — 활성 필터 ' + n + '개' : ''));
+      btn.title = filterOpen ? '필터 접기' : ('필터 펼치기' + (n ? ' (활성 ' + n + '개)' : ''));
+    }
+  }
+  function applyFilterPanel(open, persist) {
+    filterOpen = !!open;
+    var ctl = $('#controls'); if (ctl) ctl.hidden = !filterOpen;
+    updateFilterToggle();
+    if (persist) writeCollapsedPref(!filterOpen);
+  }
+  function toggleFilterPanel() {
+    var ctl = $('#controls'), nav = $('.tabs-wrap');
+    if (!ctl) return;
+    var navH = nav ? nav.offsetHeight : 0;
+    if (filterOpen) {
+      // 접을 때: 지금 보던 맨 위 카드가 그 자리에 남도록 스크롤 보정 (스크롤 앵커링이 없는 브라우저 포함)
+      var anchorEl = null, anchorTop = 0, cards = $$('#grid .card');
+      for (var i = 0; i < cards.length; i++) {
+        var cr = cards[i].getBoundingClientRect();
+        if (cr.bottom > navH + 8) { anchorEl = cards[i]; anchorTop = cr.top; break; }
+      }
+      applyFilterPanel(false, true);
+      if (anchorEl) {
+        var diff = anchorEl.getBoundingClientRect().top - anchorTop;
+        if (Math.abs(diff) > 4) window.scrollBy(0, diff);
+      }
+    } else {
+      applyFilterPanel(true, true);
+      var r = ctl.getBoundingClientRect();
+      if (r.top < navH) {
+        var y = Math.max(0, (window.pageYOffset || 0) + r.top - navH);
+        try { window.scrollTo({ top: y, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, y); }
+      }
+    }
+  }
+  /* 모바일: 상단의 취향 축·조회 요약을 필터 패널 안으로 옮겨 첫 화면을 카드에 내준다 */
+  function placeTopExtras() {
+    var box = $('#tasteBox'), stats = $('#headStats');
+    var ci = $('#controls .controls-inner'), brand = $('header.top .brand'), head = $('header.top');
+    if (!ci) return;
+    if (isMobileView()) {
+      if (stats && stats.parentNode !== ci) { ci.insertBefore(stats, ci.firstChild); stats.classList.add('in-panel'); }
+      if (box && box.parentNode !== ci) { ci.appendChild(box); box.classList.add('in-panel'); }
+    } else {
+      if (stats && stats.parentNode !== brand) { brand.appendChild(stats); stats.classList.remove('in-panel'); }
+      if (box && box.parentNode !== head) { head.appendChild(box); box.classList.remove('in-panel'); }
+    }
+  }
+  function onViewportChange() {
+    placeTopExtras();
+    if (readCollapsedPref() === null) applyFilterPanel(!isMobileView(), false);
+  }
+  if (mqMobile) {
+    if (mqMobile.addEventListener) mqMobile.addEventListener('change', onViewportChange);
+    else if (mqMobile.addListener) mqMobile.addListener(onViewportChange);
+  }
+
   /* ── 필터 칩 렌더 ─────────────────────────────────── */
   function renderFilters() {
     var wrap = $('#filterRows'); if (!wrap) return;
@@ -406,12 +487,13 @@
     var empty = $('#empty'); if (empty) empty.hidden = list.length > 0;
     var c = tabCounts();
     var rc = $('#resultCount');
-    if (rc) rc.innerHTML = '<strong>' + list.length + '건</strong> 표시 · 전체 ' + DATA.length + '건 · 미확인 ' + c.todo +
-      ' · ✓ 확인 완료 ' + c.done + ' · ♥ 좋아요 ' + c.like + ' · ✕ 건너뜀 ' + c.skip;
+    if (rc) rc.innerHTML = '<strong>' + list.length + '건</strong> 표시<span class="rc-extra"> · 전체 ' + DATA.length + '건 · 미확인 ' + c.todo +
+      ' · ✓ 확인 완료 ' + c.done + ' · ♥ 좋아요 ' + c.like + ' · ✕ 건너뜀 ' + c.skip + '</span>';
     renderTabs();
     $$('#filterRows .chip').forEach(function (ch) {
       ch.setAttribute('aria-pressed', String(f[ch.dataset.filter] === ch.dataset.val));
     });
+    updateFilterToggle();
     if (detailId) fillDetail(detailId);
   }
 
@@ -629,6 +711,7 @@
     // 기타 버튼
     var t = t0.closest ? t0.closest('button') : null; if (!t) return;
     if (t.id === 'btnTheme') { toggleTheme(); }
+    else if (t.id === 'btnFilter') { toggleFilterPanel(); }
     else if (t.id === 'btnReset') { resetFilters(); }
     else if (t.id === 'skipConfirm') { confirmSkip(); }
     else if (t.id === 'skipUnset') { unsetSkip(); }
@@ -686,6 +769,9 @@
     var shops = DATA.filter(function (it) { return !!it.shop; }).length;
     $('#headStats').textContent = '국내 ' + by['국내'] + ' · 일본 ' + by['일본'] + ' · 해외 ' + by['해외'] + ' · 아카이브 ' + by['아카이브'] +
       ' = ' + DATA.length + '건 · 🏆 베스트셀러 ' + bs + '건 · 이미지 ' + imgs + '장 + 추가 ' + ex + '장(' + exItems + '건) · 쇼핑몰 링크 ' + shops + '건 · 2026-12-29 확인';
+    placeTopExtras();
+    var pref = readCollapsedPref();
+    applyFilterPanel(pref === null ? !isMobileView() : !pref, false);
     renderFilters();
     render();
     updateSync();
@@ -719,7 +805,10 @@
     openSkip: openSkip,
     handleClass: handleClass,
     resetMarks: resetMarks,
-    openOverlays: function () { return overlayStack.slice(); }
+    openOverlays: function () { return overlayStack.slice(); },
+    filterPanelOpen: function () { return filterOpen; },
+    toggleFilter: toggleFilterPanel,
+    activeFilterCount: activeFilterCount
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

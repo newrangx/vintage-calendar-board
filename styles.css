@@ -68,8 +68,8 @@ a{color:var(--accent)}
 
 /* ── 분류 탭(상단 고정) ───────────────────── */
 .tabs-wrap{position:sticky; top:0; z-index:35; background:var(--surface); border-bottom:1px solid var(--line)}
-.tabs-inner{max-width:1720px; margin:0 auto; padding:10px 24px}
-.tabs{display:flex; gap:6px; overflow-x:auto; scrollbar-width:none}
+.tabs-inner{max-width:1720px; margin:0 auto; padding:10px 24px; display:flex; align-items:center; gap:10px}
+.tabs{display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; flex:1 1 auto; min-width:0}
 .tabs::-webkit-scrollbar{display:none}
 .tab{flex:0 0 auto; display:inline-flex; align-items:center; gap:6px; height:38px; padding:0 15px; border-radius:999px; border:1px solid var(--line-2); background:var(--surface); font-size:14px; font-weight:600; white-space:nowrap; color:var(--ink-2); transition:background .15s,border-color .15s,color .15s}
 .tab small{font-size:11.5px; color:var(--muted); font-weight:700}
@@ -83,6 +83,18 @@ a{color:var(--accent)}
 html[data-theme="dark"] .tab.done[aria-selected="true"],
 html[data-theme="dark"] .tab.like[aria-selected="true"],
 html[data-theme="dark"] .tab.skip[aria-selected="true"]{color:#12161C}
+
+/* 필터 접기·펼치기 토글(탭 줄 오른쪽) */
+.ft{flex:0 0 auto; display:inline-flex; align-items:center; gap:6px; height:38px; padding:0 14px; border-radius:999px; border:1px solid var(--line-2); background:var(--surface); color:var(--ink); font-size:13px; font-weight:700; white-space:nowrap; transition:background .15s,border-color .15s,color .15s}
+.ft:hover{background:var(--surface-2); border-color:var(--accent)}
+.ft:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.ft[aria-expanded="true"]{background:var(--accent); border-color:var(--accent); color:var(--accent-ink)}
+.ft-chev{display:inline-block; font-size:10px; line-height:1; transition:transform .18s}
+.ft[aria-expanded="true"] .ft-chev{transform:rotate(180deg)}
+.ft-badge{display:inline-flex; align-items:center; justify-content:center; min-width:18px; height:18px; padding:0 5px; border-radius:999px; background:var(--accent-2); color:#221705; font-size:11px; font-weight:800; line-height:1}
+html[data-theme="dark"] .ft-badge{color:#1A1408}
+.ft[aria-expanded="true"] .ft-badge{background:var(--accent-ink); color:var(--accent)}
+html[data-theme="dark"] .ft[aria-expanded="true"] .ft-badge{background:var(--accent-ink); color:var(--accent)}
 
 /* ── 필터 컨트롤(스티키) ───────────────────── */
 .controls{position:sticky; top:59px; z-index:30; background:color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border-bottom:1px solid var(--line); padding:10px 24px}
@@ -109,6 +121,7 @@ html[data-theme="dark"] .chip[aria-pressed="true"]{color:var(--accent-ink)}
 main{max-width:1720px; margin:0 auto; padding:14px 24px 120px}
 .result-line{display:flex; align-items:center; gap:12px; margin:4px 0 12px; font-size:13px; color:var(--muted); flex-wrap:wrap}
 .result-line strong{color:var(--ink)}
+.rc-extra{display:inline}
 .grid{column-count:5; column-gap:18px}
 @media (max-width:1560px){ .grid{column-count:4} }
 @media (max-width:1200px){ .grid{column-count:3} }
@@ -247,8 +260,9 @@ footer code{font-size:11.5px; background:var(--surface-2); padding:1px 5px; bord
   .brand .sub{font-size:12px}
   .taste{padding:0 14px 12px}
   .taste-body{grid-template-columns:1fr; gap:14px; padding:14px}
-  .tabs-inner{padding:8px 12px}
+  .tabs-inner{padding:8px 12px; gap:8px}
   .tab{height:36px; padding:0 13px; font-size:13px}
+  .ft{height:36px; padding:0 12px; font-size:12.5px}
   .controls{top:53px; padding:8px 12px}
   .search{flex:1 1 170px; max-width:none; min-width:0}
   .search input{padding:8px 12px 8px 32px; font-size:13px}
@@ -281,4 +295,39 @@ footer code{font-size:11.5px; background:var(--surface-2); padding:1px 5px; bord
   .shop-btn{margin-left:0}
   .extra-grid.n2,.extra-grid.n3{grid-template-columns:1fr}
   .toast{bottom:16px; font-size:12.5px}
+}
+
+/* ── 모바일(≤768px): 한 줄 컴팩트 상단 바 + 필터 기본 접힘 ───────── */
+@media (max-width:768px){
+  .top-inner{padding:9px 12px 8px; align-items:center; flex-wrap:nowrap; gap:8px}
+  .brand{min-width:0; flex:1 1 auto}
+  .brand h1{font-size:17px; gap:7px; letter-spacing:-.03em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .brand h1 .cal{width:20px; height:20px}
+  .brand h1 .cal svg{width:20px; height:20px}
+  .brand .sub{display:none}
+  .top-actions{gap:6px; flex:0 0 auto; flex-wrap:nowrap}
+  .top-actions .pill{padding:5px 9px; font-size:11.5px; gap:5px; white-space:nowrap}
+
+  /* 취향 축·조회 요약은 필터 패널 안으로 이동(접힘) */
+  .taste{display:none}
+  .taste.in-panel{display:block; max-width:none; margin:10px 0 0; padding:10px 0 0; border-top:1px solid var(--line)}
+  .taste.in-panel summary{font-size:12px; padding:2px 0}
+  .taste.in-panel .taste-body{margin-top:8px; padding:12px; gap:12px; border-radius:12px}
+  .taste.in-panel .taste-body li{font-size:12px}
+  .taste.in-panel .taste-note{font-size:11.5px}
+  #headStats.in-panel{display:block; margin:0 0 8px; padding:0; font-size:11.5px; line-height:1.55; color:var(--muted)}
+
+  /* 상단 고정 바로는 탭 + 필터 버튼 한 줄만 (≈47px · 5.6%) */
+  .tabs-wrap .tabs-inner{padding:6px 10px 6px 12px; gap:8px}
+  .tab{height:34px; padding:0 12px; font-size:12.5px; gap:5px}
+  .tab small{font-size:11px}
+  .ft{height:34px; padding:0 11px; font-size:12.5px; gap:5px}
+  .ft-badge{min-width:17px; height:17px; font-size:10.5px}
+
+  /* 펼친 필터 패널은 일반 흐름(스크롤하면 아래로 사라짐) → 고정 높이 늘지 않음 */
+  .controls{position:static; top:auto; padding:10px 12px 12px; background:var(--bg); border-bottom:1px solid var(--line); backdrop-filter:none; -webkit-backdrop-filter:none}
+  .ctl-top{gap:8px}
+  main{padding:8px 12px 120px}
+  .result-line{margin:2px 0 8px; font-size:12.5px; flex-wrap:nowrap; white-space:nowrap; overflow:hidden}
+  .rc-extra{display:none}
 }

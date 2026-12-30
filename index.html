@@ -8,7 +8,7 @@
 <meta name="description" content="'캘린더 디자인 자체가 주인공'인 빈티지·레트로 캘린더 35건 무드보드. 숫자 타이포·그리드·레이아웃·빈티지 인쇄·색 조합 레퍼런스. 확인 완료·좋아요·건너뛰기(사유 칩) 3분류, 실제 판매처만 쇼핑몰 바로가기, 추가 이미지.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='6' width='26' height='23' rx='4' fill='%232f4858'/%3E%3Crect x='3' y='6' width='26' height='8' rx='4' fill='%23b8862b'/%3E%3Crect x='8' y='17' width='5' height='5' fill='%23ffffff'/%3E%3Crect x='15' y='17' width='5' height='5' fill='%23ffffff'/%3E%3Crect x='22' y='17' width='4' height='5' fill='%23ffffff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=20261230a">
 </head>
 <body>
 
@@ -56,10 +56,13 @@
 </header>
 
 <nav class="tabs-wrap" aria-label="분류 탭">
-  <div class="tabs-inner tabs" id="tabs" role="tablist"></div>
+  <div class="tabs-inner">
+    <div class="tabs" id="tabs" role="tablist"></div>
+    <button class="ft" id="btnFilter" type="button" aria-controls="controls" aria-expanded="false" aria-label="필터 펼치기"><span class="ft-txt">필터</span><span class="ft-badge" id="ftBadge" hidden>0</span><span class="ft-chev" aria-hidden="true">▾</span></button>
+  </div>
 </nav>
 
-<div class="controls" id="controls">
+<div class="controls" id="controls" hidden>
   <div class="controls-inner">
     <div class="ctl-top">
       <label class="search"><input id="q" type="search" placeholder="제목·제작처·키워드 검색 (예: 일력, A3, 큰 숫자, 리소그래피)" autocomplete="off" aria-label="검색"></label>
@@ -123,6 +126,6 @@
 
 <script src="data.js"></script>
 <script src="dsync.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=20261230a"></script>
 </body>
 </html>
